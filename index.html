@@ -47,6 +47,7 @@ button.danger{background:var(--red-bg);color:var(--red);border-color:var(--red)}
 button:disabled{opacity:.45;cursor:not-allowed}
 input,select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:10px;
   padding:8px 10px;min-height:40px}
+details.preview{margin-top:8px}details.preview summary{cursor:pointer;font-weight:700}details.preview textarea{font-family:monospace;font-size:12px}
 textarea{width:100%;line-height:1.5}
 label{font-size:.9rem}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -226,10 +227,10 @@ details .inner{padding:8px 2px}
   <p>上載學校原檔，呢頁即刻幫你對校曆、對撞堂、出時間表、學生通知條、老師清單同入日曆報告。除咗入日曆要貼返對話畀 Muse，其餘文件工作喺呢頁做晒。</p>
   <div id="jsStatus" data-dynamic>⏳ 載入緊……如果呢行一直唔變綠色，代表而家個預覽唔畀行程式、啲掣會冇反應：請先將呢個 .html 檔存低，再用 Safari／Chrome 開，唔好喺 WhatsApp 預覽入面用。</div>
   <div id="dlFallback" data-dynamic></div>
-  <p class="small"><b>呢頁冇 AI</b>，只係照固定格式同規則讀檔案：讀唔明嘅行會列入「異常清單」，唔會估。PDF／相片讀唔到，請用 Excel／CSV／ICS 原檔。</p>
+  <p class="small"><b>呢頁冇 AI</b>，只係照固定格式同規則讀檔案：讀唔明嘅行會列入「異常清單」，唔會估。課堂／抽離表請直接上載學校 Word（.docx）原檔，唔使轉 Excel／CSV，唔靠相片 OCR。</p>
 
   <div class="steps" aria-label="使用步驟">
-    <div class="step"><span class="num">1</span><b>上載原檔</b><span>直接上載學校原檔：① ST時間表 ② 校曆；③④ 免上載用內置預設</span></div>
+    <div class="step"><span class="num">1</span><b>上載原檔</b><span>直接上載學校原檔：① ST時間表 ② 校曆；③ 上載 Word 合併表／④ 免上載用預設</span></div>
     <div class="step"><span class="num">2</span><b>揀日期範圍</b><span>長清單持續更新，揀今次要做邊幾日</span></div>
     <div class="step"><span class="num">3</span><b>核對顏色格</b><span>綠＝自己帶、橙＝同事代帶，睇異常清單</span></div>
     <div class="step"><span class="num">4</span><b>出文件＋報告</b><span>列印時間表／通知條，複製報告貼返對話入日曆</span></div>
@@ -243,6 +244,23 @@ details .inner{padding:8px 2px}
     <span class="item"><span class="dot yellow"></span>異常／待確認</span>
     <span class="item"><span class="dot blue"></span>提示說明</span>
   </div>
+
+  <section class="card noprint" aria-label="學年同老師設定">
+    <h2>學年／老師設定（下年再用）</h2>
+    <p class="small">學校原檔係 Word 就直接上載③，唔使 Excel／CSV，唔靠相片 OCR。設定只存喺呢部機瀏覽器（學年、老師代號／名），唔含學生資料；換機可用匯出／匯入設定。</p>
+    <div class="row">
+      <label>學年 <select id="setYear">
+        <option>2025/26</option><option selected>2026/27</option><option>2027/28</option><option>2028/29</option>
+      </select></label>
+      <label>老師代號 <select id="setCode">
+        <option value="K" selected>K（黃色）</option><option value="R">R（粉紅）</option><option value="S">S（綠色）</option>
+      </select></label>
+      <label>老師名 <input id="setName" value="Kimmy" size="10"></label>
+      <button type="button" id="exportSettingsBtn">匯出設定</button>
+      <label>匯入設定 <input type="file" id="importSettingsFile" accept=".json,application/json"></label>
+    </div>
+    <div id="presetWarning" class="status warn" data-dynamic></div>
+  </section>
 
   <div class="privacy">
     <h3>私隱說明（點解可以放心上載）</h3>
@@ -275,6 +293,15 @@ details .inner{padding:8px 2px}
           <li><b>上載後頁面會做：</b>讀齊所有日子嘅節次，你再喺下面揀日期範圍決定今次做邊幾日；自動對校曆同撞堂，標自己帶／同事代帶。</li>
         </ul>
         <div class="status" id="status-st" data-dynamic>未上載——公開版冇預載學生節次</div>
+        <details class="preview hidden" id="preview-st" data-dynamic>
+          <summary>摺疊預覽：ST節次分析結果（CSV，撳開核對）</summary>
+          <textarea readonly rows="8" id="previewCsv-st" aria-label="ST節次 CSV 預覽"></textarea>
+          <div class="row">
+            <button type="button" data-preview-copy="st">複製 CSV</button>
+            <button type="button" data-preview-download="st">下載 CSV</button>
+          </div>
+          <p class="small">預覽唔含學生姓名同電話，只列分析到嘅日期／時間／班別／課堂，方便核對有冇讀漏。</p>
+        </details>
         <div class="row">
           <label for="file-st"><b>上載 ST 長清單：</b>撳下面個框揀檔案</label>
           <input type="file" id="file-st" accept=".xlsx,.csv,.txt">
@@ -298,6 +325,15 @@ details .inner{padding:8px 2px}
           <li><b>上載後頁面會做：</b>每節自動配啱 Day；假期日嘅節次自動標「待確認」唔入日曆；活動／考試日會出黃色提示。</li>
         </ul>
         <div class="status warn" id="status-cal" data-dynamic>未上載——Day 用推算，假期未核對</div>
+        <details class="preview hidden" id="preview-cal" data-dynamic>
+          <summary>摺疊預覽：校曆分析結果（CSV，撳開核對）</summary>
+          <textarea readonly rows="8" id="previewCsv-cal" aria-label="校曆 CSV 預覽"></textarea>
+          <div class="row">
+            <button type="button" data-preview-copy="cal">複製 CSV</button>
+            <button type="button" data-preview-download="cal">下載 CSV</button>
+          </div>
+          <p class="small">預覽唔含學生姓名同電話，只列分析到嘅日期／時間／班別／課堂，方便核對有冇讀漏。</p>
+        </details>
         <div class="row">
           <label for="file-cal"><b>上載校曆表：</b>撳下面個框揀檔案</label>
           <input type="file" id="file-cal" accept=".xlsx,.csv,.txt,.ics">
@@ -319,12 +355,21 @@ details .inner{padding:8px 2px}
           <li><b>上載邊份：</b>你自己嘅上課時間表，邊個 Day／星期幾、幾點上咩堂嗰份。</li>
           <li><b>格式：</b>.xlsx／.csv（橫行 Day A–F 或星期、直行時間嘅表格，或者「Day／星期＋時間＋課堂」清單）、.ics，或貼上文字表格。</li>
           <li><b>唔上載會點：</b>用內置預設——Day A–F 3+ 中文相關課堂、星期一中功、星期四童軍（下面可展開睇）。新學年／調堂後請上載新表，唔好靠預設。</li>
-          <li><b>上載後頁面會做：</b>用你份表對撞堂，撞正你上堂時間嘅 ST 節次自動標「同事代帶」並寫明撞邊堂。</li>
+          <li><b>上載後頁面會做：</b>用你份表對撞堂，撞正你上堂時間嘅 ST 節次自動標「同事代帶」並寫明撞邊堂。中文課堂＋K抽離＋X位嘅合併時間表（包括學校 Word .docx 最後表）上載呢度一次就得，④唔使再上載，工具會自動分課堂／抽離，唔會同預設重複計。</li>
         </ul>
         <div class="status" id="status-lesson" data-dynamic>未上載——用內置預設課堂表</div>
+        <details class="preview hidden" id="preview-lesson" data-dynamic>
+          <summary>摺疊預覽：課堂／合併表分析結果（CSV，撳開核對）</summary>
+          <textarea readonly rows="8" id="previewCsv-lesson" aria-label="課堂／合併表 CSV 預覽"></textarea>
+          <div class="row">
+            <button type="button" data-preview-copy="lesson">複製 CSV</button>
+            <button type="button" data-preview-download="lesson">下載 CSV</button>
+          </div>
+          <p class="small">預覽唔含學生姓名同電話，只列分析到嘅日期／時間／班別／課堂，方便核對有冇讀漏。</p>
+        </details>
         <div class="row">
           <label for="file-lesson"><b>上載課堂表：</b>撳下面個框揀檔案</label>
-          <input type="file" id="file-lesson" accept=".xlsx,.csv,.txt,.ics,image/*">
+          <input type="file" id="file-lesson" accept=".xlsx,.csv,.txt,.ics,.docx,image/*">
           <button type="button" data-clear-ref="lesson" class="hidden" id="clear-lesson">清除，回復預設</button>
         </div>
         <details>
@@ -344,13 +389,22 @@ details .inner{padding:8px 2px}
         <ul>
           <li><b>上載邊份：</b>抽離課時間表入面屬於你（K 開頭）嘅節次嗰份。</li>
           <li><b>格式：</b>同③一樣：.xlsx／.csv 表格或清單、.ics，或貼上文字。</li>
-          <li><b>唔上載會點：</b>用內置預設 K 抽離課（Day B 2D中閱、Day C 6D中作、Day F 4C中閱、星期三數功、星期四中功，下面可展開睇）。</li>
+          <li><b>唔上載會點：</b>用內置預設 K 抽離課（Day B 2D中閱、Day C 6D中作、Day E 6D中閱、Day F 4C中閱、星期三數功、星期四中功，下面可展開睇）。如果已喺③上載合併時間表，呢度唔使再上載。</li>
           <li><b>上載後頁面會做：</b>抽離課同課堂一齊對撞堂，撞正抽離課嘅 ST 一樣標「同事代帶」連原因。</li>
         </ul>
         <div class="status" id="status-pull" data-dynamic>未上載——用內置預設 K 抽離課</div>
+        <details class="preview hidden" id="preview-pull" data-dynamic>
+          <summary>摺疊預覽：抽離課分析結果（CSV，撳開核對）</summary>
+          <textarea readonly rows="8" id="previewCsv-pull" aria-label="抽離課 CSV 預覽"></textarea>
+          <div class="row">
+            <button type="button" data-preview-copy="pull">複製 CSV</button>
+            <button type="button" data-preview-download="pull">下載 CSV</button>
+          </div>
+          <p class="small">預覽唔含學生姓名同電話，只列分析到嘅日期／時間／班別／課堂，方便核對有冇讀漏。</p>
+        </details>
         <div class="row">
           <label for="file-pull"><b>上載抽離課表：</b>撳下面個框揀檔案</label>
-          <input type="file" id="file-pull" accept=".xlsx,.csv,.txt,.ics,image/*">
+          <input type="file" id="file-pull" accept=".xlsx,.csv,.txt,.ics,.docx,image/*">
           <button type="button" data-clear-ref="pull" class="hidden" id="clear-pull">清除，回復預設</button>
         </div>
         <details>
@@ -472,12 +526,42 @@ var DEFAULT_LESSONS = [
 ];
 var DEFAULT_PULLOUT = [
   {title:"K 2D中閱",date:null,weekday:null,dayLabel:"B",startTime:"12:05",endTime:"12:40",kind:"pullout"},
+  {title:"K 6D中閱",date:null,weekday:null,dayLabel:"E",startTime:"09:15",endTime:"09:50",kind:"pullout"},
   {title:"K 6D中作",date:null,weekday:null,dayLabel:"C",startTime:"11:30",endTime:"12:05",kind:"pullout"},
   {title:"K 6D中作",date:null,weekday:null,dayLabel:"C",startTime:"12:05",endTime:"12:40",kind:"pullout"},
   {title:"K 4C中閱",date:null,weekday:null,dayLabel:"F",startTime:"13:40",endTime:"14:15",kind:"pullout"},
   {title:"K 1C、2D數功（星期三）",date:null,weekday:3,dayLabel:null,startTime:"14:55",endTime:"15:30",kind:"pullout"},
-  {title:"中功（星期四抽離）",date:null,weekday:4,dayLabel:null,startTime:"14:15",endTime:"14:50",kind:"pullout"}
+  {title:"K 1B、1C、2D中功（星期四抽離）",date:null,weekday:4,dayLabel:null,startTime:"14:15",endTime:"14:50",kind:"pullout"}
 ];
+
+var PRESET_YEAR="2026/27";
+var settings={schoolYear:PRESET_YEAR,teacherCode:"K",teacherName:"Kimmy"};
+function presetExpired(){
+  return settings.schoolYear!==PRESET_YEAR||new Date()>new Date("2027-08-31T23:59:59+08:00");
+}
+function updatePresetWarning(){
+  var el=typeof document!=="undefined"&&document.getElementById("presetWarning");
+  if(!el)return;
+  el.textContent=presetExpired()?
+    "⚠ 內置預設係 "+PRESET_YEAR+" 學年，而家揀咗 "+settings.schoolYear+"：預設已過期／唔啱學年，唔好靠預設，請上載新學年 Word 合併表。":
+    "內置預設係 "+PRESET_YEAR+" 學年（"+settings.teacherCode+"／"+settings.teacherName+"）；新學年請改上面學年並上載新 Word 表。";
+}
+function saveSettings(){
+  try{localStorage.setItem("st-tool-settings-v1",JSON.stringify(settings));}catch(e){}
+  updatePresetWarning();
+}
+function loadSettings(){
+  try{
+    var raw=localStorage.getItem("st-tool-settings-v1");
+    if(raw){var o=JSON.parse(raw);
+      if(o.schoolYear)settings.schoolYear=o.schoolYear;
+      if(o.teacherCode)settings.teacherCode=o.teacherCode;
+      if(o.teacherName)settings.teacherName=o.teacherName;}
+  }catch(e){}
+  var y=document.getElementById("setYear"),c=document.getElementById("setCode"),n=document.getElementById("setName");
+  if(y)y.value=settings.schoolYear;if(c)c.value=settings.teacherCode;if(n)n.value=settings.teacherName;
+  updatePresetWarning();
+}
 
 /* 公開版：冇預載任何學生節次，上載原檔先有資料（只喺瀏覽器處理） */
 var TRIAL = [];
@@ -643,6 +727,151 @@ function parseXlsx(buf){
     }
     if(sheets.length===0)throw new Error("讀唔到 xlsx 入面嘅工作表，請確認檔案完整。");
     return sheets;
+  });
+}
+
+
+/* ---------- Word 合併時間表（.docx，最後表 Day A-F + 下午星期） ---------- */
+function xmlDecode(s){return String(s||"").replace(/&lt;/g,"<").replace(/&gt;/g,">")
+  .replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,function(m,n){return String.fromCharCode(+n);})
+  .replace(/&amp;/g,"&");}
+function docxCellText(tc){
+  var paras=tc.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)||[],lines=[];
+  paras.forEach(function(par){
+    var parts=[],re=/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g,m;
+    while((m=re.exec(par))!==null)parts.push(xmlDecode(m[1]));
+    var line=parts.join("").trim();if(line)lines.push(line);
+  });
+  return lines.join("\n");
+}
+function parseDocxTable(tbl){
+  var trs=tbl.match(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g)||[],rows=[];
+  trs.forEach(function(tr){
+    var tcs=tr.match(/<w:tc>[\s\S]*?<\/w:tc>/g)||[],cells=[],col=0;
+    tcs.forEach(function(tc){
+      var spanM=/<w:gridSpan[^>]*w:val="(\d+)"/.exec(tc),span=spanM?+spanM[1]:1;
+      var fillM=/<w:shd[^>]*w:fill="([^"]+)"/.exec(tc),fill=fillM?fillM[1].toUpperCase():"";
+      var vm=/<w:vMerge(?:\s[^>]*)?\/?>/.exec(tc),vMerge="";
+      if(vm)vMerge=/w:val="restart"/.test(vm[0])?"restart":"continue";
+      cells.push({text:docxCellText(tc),fill:fill,col:col,span:span,vMerge:vMerge});
+      col+=span;
+    });
+    rows.push(cells);
+  });
+  /* 直向合併格：下行空文字要沿用上行同欄（例如連堂第二節、插入子行嘅時間） */
+  for(var r=1;r<rows.length;r++){
+    rows[r].forEach(function(c){
+      if(c.vMerge==="continue"&&!c.text){
+        var prev=rows[r-1].filter(function(x){return x.col===c.col&&x.text;})[0]||null,prevRow=r-1;
+        if(prev){
+          c.text=prev.text;
+          var timeOf=function(row){var tc=row.filter(function(x){
+            return /\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.test(x.text);})[0];
+            return tc?/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.exec(tc.text)[0]:"";};
+          /* 同一時段子行沿用唔重複計；連堂去到下一節就要計返嗰節 */
+          c.carried=(timeOf(rows[prevRow])===timeOf(rows[r]));
+          if(!c.fill||c.fill==="AUTO")c.fill=prev.fill;
+        }
+      }
+    });
+  }
+  return rows;
+}
+function docxGroupValue(cells,opts){
+  opts=opts||{};var code=(opts.teacherCode||"K").toUpperCase();
+  var colorMap={K:"FFFF99",R:"FFCCFF",S:"CCFFCC"};var targetFill=colorMap[code]||"FFFF99";
+  var seen={},out=[];
+  cells.forEach(function(c){
+    if(!c.text||c.carried)return;
+    var key=c.text+"|"+c.fill;if(seen[key])return;seen[key]=1;
+    var lines=c.text.split("\n").map(function(x){return x.trim();}).filter(Boolean);
+    if(!lines.length)return;
+    var first=lines[0],rest=lines.slice(1);
+    if((c.fill==="FFCCFF"||c.fill==="CCFFCC"||c.fill==="FFFF99")&&c.fill!==targetFill)return;
+    if(c.fill==="000000")return;
+    var personalSubject=opts.personal&&/^\d[A-D]\+?\s*(中閱|中作|生命|中功|數功)/.test(first);
+    var personalSubject2=opts.personal&&/^\d[A-D]、.*(中功|數功)/.test(first);
+    if(c.fill===targetFill||new RegExp("^"+code+"\\s").test(first)||
+       (opts.teacherName&&c.text.indexOf(opts.teacherName)>=0)||personalSubject||personalSubject2){
+      if(!new RegExp("^"+code+"\\s").test(first))first=code+" "+first;
+      if(first.indexOf("抽離")<0)first+="（抽離）";
+      out.push([first].concat(rest).join("\n"));return;
+    }
+    if(first==="X"){out.push("X（ST同事代帶）");return;}
+    if(/^(中文|中作|中閱|中默)$/.test(first)){out.push("3+"+first);return;}
+    if(first==="中功"){out.push("3+中功");return;}
+    if(first==="童軍"||/^早會/.test(first)){out.push(first);return;}
+  });
+  return out[0]||"";
+}
+function transformDocxTable(rows,opts){
+  var morning=-1,afternoon=-1,dayGroups=[],weekGroups=[];
+  rows.forEach(function(cells,i){
+    var days=cells.filter(function(c){return /^DAY\s*[A-F]$/i.test(c.text.trim());});
+    if(days.length>=4){morning=i;dayGroups=days.map(function(c){
+      return {label:"Day "+c.text.trim().slice(-1).toUpperCase(),col:c.col,span:c.span};});}
+    var weeks=cells.filter(function(c){return /^星期[一二三四五]\*?$/.test(c.text.trim());});
+    if(weeks.length>=4){afternoon=i;weekGroups=weeks.map(function(c){
+      return {label:c.text.trim().replace("*",""),col:c.col,span:c.span};});}
+  });
+  if(morning<0||dayGroups.length<4)return null;
+  var out=[["時間"].concat(dayGroups.map(function(g){return g.label;}))
+    .concat(weekGroups.map(function(g){return g.label;}))];
+  function cellsIn(cells,g){return cells.filter(function(c){
+    return c.col<g.col+g.span&&g.col<c.col+c.span;});}
+  rows.forEach(function(cells,i){
+    if(i<=morning||i===afternoon)return;
+    var timeCell=cells.filter(function(c){return /\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.test(c.text);})[0];
+    if(!timeCell)return;
+    var time=/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.exec(timeCell.text)[0].replace(/\s/g,"");
+    if(afternoon<0||i<afternoon){
+      var row=[time].concat(dayGroups.map(function(g){return docxGroupValue(cellsIn(cells,g),opts);}))
+        .concat(weekGroups.map(function(){return "";}));
+      if(row.slice(1).some(Boolean))out.push(row);
+    }else{
+      weekGroups.forEach(function(g,wi){
+        var value=docxGroupValue(cellsIn(cells,g),opts);if(!value)return;
+        var t=time;
+        if(g.label==="星期四"&&/中功/.test(value))t="14:15-14:50";
+        if(g.label==="星期四"&&/童軍/.test(value))t="14:50-15:30";
+        var row=[t].concat(dayGroups.map(function(){return "";}))
+          .concat(weekGroups.map(function(){return "";}));
+        row[1+dayGroups.length+wi]=value;out.push(row);
+      });
+    }
+  });
+  var seen={},dedup=[];
+  out.forEach(function(r){var k=r.join("|");if(!seen[k]){seen[k]=1;dedup.push(r);}});
+  return dedup;
+}
+function parseDocx(buf,opts){
+  opts=opts||(typeof settings!=="undefined"?settings:{});
+  return unzip(buf).then(function(files){
+    if(!files["word/document.xml"])throw new Error("讀唔到呢個 Word 檔，請確認係 .docx 學校原檔。");
+    var xml=new TextDecoder().decode(files["word/document.xml"]);
+    var nameMap={K:"Kimmy",R:"Rachel",S:"Suki"};
+    var teacherName=opts.teacherName||nameMap[(opts.teacherCode||"K").toUpperCase()]||"";
+    var tokens=xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)||[];
+    var heading="",chosen=null,bestScore=-1;
+    tokens.forEach(function(tok){
+      if(tok.indexOf("<w:tbl>")!==0){
+        var txt=docxCellText(tok);
+        if(/支援老師/.test(txt))heading=txt;
+        return;
+      }
+      var personal=teacherName&&heading.indexOf(teacherName)>=0;
+      var rows=transformDocxTable(parseDocxTable(tok),
+        {teacherCode:opts.teacherCode,teacherName:teacherName,personal:personal});
+      if(!rows||rows.length<=3)return;
+      var cells=0,pull=0,lessons=0;
+      rows.slice(1).forEach(function(r){r.slice(1).forEach(function(c){
+        if(c){cells++;if(/抽離/.test(c))pull++;
+          if(/中文|中作|中閱|中默|X（ST/.test(c))lessons++;}});});
+      var score=cells+pull*2+lessons*3;
+      if(score>=bestScore){bestScore=score;chosen=rows;}
+    });
+    if(!chosen)throw new Error("Word 入面搵唔到 Day A-F 合併時間表，請上載學校 .docx 原檔。");
+    return [{name:"Word合併時間表",rows:chosen}];
   });
 }
 
@@ -1021,6 +1250,11 @@ function timesFromCells(row,map){
   var end=parseTimeToken(mCell(row,map,"end"));
   return (start&&end)?{startTime:start,endTime:end}:null;
 }
+function commitmentKind(title,fallback){
+  if(/抽離/.test(title)||/^K\s/.test(title))return "pullout";
+  if(/中文|中作|中閱|中默|中功|童軍|早會|X（ST/.test(title))return "lesson";
+  return fallback;
+}
 function interpretCommitments(rows,fallbackYear,kind){
   var anomalies=[],notes=[],items=[];
   /* 矩陣式課堂表：橫行 Day／星期，直行時間 */
@@ -1039,15 +1273,26 @@ function interpretCommitments(rows,fallbackYear,kind){
       }
       if(!range)continue;
       columns.forEach(function(col){
-        var title=String(row[col.idx]||"").trim().replace(/\s+/g," ");
+        var title=String(row[col.idx]||"").trim().split(/\n/)[0].trim().replace(/\s+/g," ");
         if(!title||/^(空堂|小息|午膳|午休|放學|-|—)$/.test(title))return;
         items.push({title:title,date:null,weekday:col.weekday,dayLabel:col.dayLabel,
-          startTime:range.start,endTime:range.end,kind:kind});
+          startTime:range.start,endTime:range.end,kind:commitmentKind(title,kind)});
       });
     }
     if(items.length>0){
       notes.push("已按「橫行 Day／星期、直行時間」嘅表格格式讀取；空堂、小息、午膳唔當撞堂。");
-      return {items:items,anomalies:anomalies,notes:notes};
+      var seenItem={},uniq=[];
+      items.forEach(function(x){var k=[x.title,x.dayLabel,x.weekday,x.startTime,x.endTime,x.kind].join("|");
+        if(!seenItem[k]){seenItem[k]=1;uniq.push(x);}});
+      items=uniq;
+      var combined=items.some(function(x){return x.kind==="pullout";})&&
+        items.some(function(x){return x.kind==="lesson";});
+      var lessonCount=items.filter(function(x){return x.kind==="lesson"&&!/早會/.test(x.title);}).length;
+      var combinedFull=combined&&(lessonCount>=8||items.some(function(x){return /^X/.test(x.title);}));
+      if(combined)notes.push(combinedFull?
+        "呢份係課堂＋抽離合併表，已一次過取代③④預設，唔會重複計。":
+        "Word 入面中文課堂未齊，已保留內置預設中文堂補齊撞堂；抽離課用上載嗰份。");
+      return {items:items,anomalies:anomalies,notes:notes,combined:combined,combinedFull:combinedFull};
     }
   }
   var header=findHeader(rows,[
@@ -1080,18 +1325,25 @@ function interpretCommitments(rows,fallbackYear,kind){
     var weekday=parseWeekday(mCell(row2,header.map,"weekday"));
     var dayLabel=parseDayLabel(mCell(row2,header.map,"day"));
     var times=timesFromCells(row2,header.map);
-    var title=mCell(row2,header.map,"title")||
-      [mCell(row2,header.map,"class"),mCell(row2,header.map,"subject")].filter(Boolean).join(" ");
+    var title=(mCell(row2,header.map,"title")||
+      [mCell(row2,header.map,"class"),mCell(row2,header.map,"subject")].filter(Boolean).join(" ")).split(/\n/)[0].trim();
     if(!times||!title||(!date&&weekday===null&&!dayLabel)){
       anomalies.push("第"+(r+1)+"行：時間、名稱或日期／星期／Day 唔齊，已跳過，冇估。");
       continue;
     }
     if(/^(空堂|小息|午膳|午休|放學)$/.test(title))continue;
     items.push({title:title,date:date,weekday:weekday,dayLabel:dayLabel,
-      startTime:times.startTime,endTime:times.endTime,kind:kind});
+      startTime:times.startTime,endTime:times.endTime,kind:commitmentKind(title,kind)});
   }
   if(items.length===0)throw new Error("檔案入面讀唔到任何完整時段，請核對格式。");
-  return {items:items,anomalies:anomalies,notes:notes};
+  var combined2=items.some(function(x){return x.kind==="pullout";})&&
+    items.some(function(x){return x.kind==="lesson";});
+  var lessonCount2=items.filter(function(x){return x.kind==="lesson"&&!/早會/.test(x.title);}).length;
+  var combinedFull2=combined2&&(lessonCount2>=8||items.some(function(x){return /^X/.test(x.title);}));
+  if(combined2)notes.push(combinedFull2?
+    "呢份係課堂＋抽離合併表，已一次過取代③④預設，唔會重複計。":
+    "上載表中文課堂未齊，已保留內置預設中文堂補齊撞堂；抽離課用上載嗰份。");
+  return {items:items,anomalies:anomalies,notes:notes,combined:combined2,combinedFull:combinedFull2};
 }
 
 /* ---------- ② 校曆 ---------- */
@@ -1292,7 +1544,7 @@ sessions:[],sourceName:"",isTrial:false,
 anomalies:[],notes:[],
 calendar:{},calendarSource:null,calendarCount:0,
 lessons:DEFAULT_LESSONS.slice(),lessonsSource:null,
-pullout:DEFAULT_PULLOUT.slice(),pulloutSource:null,
+pullout:DEFAULT_PULLOUT.slice(),pulloutSource:null,combinedSource:null,
 rangeStart:"",rangeEnd:"",buffer:0,
 dayOverrides:{}
 };
@@ -1699,10 +1951,57 @@ function readFileRows(file){
       return {sheets:sheets};
     });
   }
+  if(name.slice(-5)===".docx"){
+    return file.arrayBuffer().then(parseDocx).then(function(sheets){
+      return {sheets:sheets};
+    });
+  }
   return file.text().then(function(text){
     if(name.slice(-4)===".ics")return {ics:text};
     return {sheets:[{name:file.name,rows:parseDelimitedText(text)}]};
   });
+}
+function csvEscape(v){
+  var t=String(v==null?"":v);
+  return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
+}
+function toCsv(rows){return rows.map(function(r){return r.map(csvEscape).join(",");}).join("\n");}
+function previewCsvSt(result){
+  var rows=[["日期","星期","Day","開始","結束","班別","老師","原檔代帶","備註"]];
+  result.sessions.forEach(function(x){
+    rows.push([x.date,"星期"+weekdayOf(x.date),x.fileDay||"",x.startTime,x.endTime,
+      x.classLabel,x.teacherLabel||"",x.fileCover?"同事代帶":"",x.remark||""]);
+  });
+  return toCsv(rows);
+}
+function previewCsvRef(kind,result){
+  if(kind==="cal"){
+    var rows=[["日期","星期","Day","類型","事項"]];
+    result.items.forEach(function(x){
+      rows.push([x.date,"星期"+weekdayOf(x.date),x.dayLabel||"",CAL_LABEL[x.kind]||x.kind,x.title||""]);
+    });
+    return toCsv(rows);
+  }
+  var rows2=[["Day","星期","開始","結束","類型","課堂"]];
+  result.items.forEach(function(x){
+    rows2.push([x.dayLabel||"",x.weekday!=null?"星期"+WEEKDAYS[x.weekday]:"",
+      x.startTime,x.endTime,x.kind==="pullout"?"抽離課":"課堂",
+      String(x.title||"").split("\n")[0]]);
+  });
+  return toCsv(rows2);
+}
+var previewData={};
+function setPreview(slot,csv,sourceName){
+  previewData[slot]={csv:csv,sourceName:sourceName||""};
+  if(typeof document==="undefined")return;
+  var box=document.getElementById("preview-"+slot),ta=document.getElementById("previewCsv-"+slot);
+  if(box&&ta){ta.value=csv;box.classList.remove("hidden");}
+}
+function clearPreview(slot){
+  delete previewData[slot];
+  if(typeof document==="undefined")return;
+  var box=document.getElementById("preview-"+slot),ta=document.getElementById("previewCsv-"+slot);
+  if(ta)ta.value="";if(box){box.classList.add("hidden");box.open=false;}
 }
 function applyStResult(result,sourceName){
   state.sessions=result.sessions.map(makeSession);
@@ -1715,6 +2014,7 @@ function applyStResult(result,sourceName){
   state.rangeStart=dates[0];state.rangeEnd=dates[dates.length-1];
   $("rangeStart").value=state.rangeStart;
   $("rangeEnd").value=state.rangeEnd;
+  setPreview("st",previewCsvSt(result),sourceName);
   setSlotStatus("st","已上載："+sourceName+"｜讀到 "+result.sessions.length+" 節（"+
     dates[0]+" 至 "+dates[dates.length-1]+"），下面揀今次做邊幾日","ok");
   render();
@@ -1745,6 +2045,12 @@ function handleStFile(file){
   });
 }
 function applyRefResult(kind,result,sourceName){
+  if(kind==="cal")setPreview("cal",previewCsvRef("cal",result),sourceName);
+  else if(result.combined){
+    setPreview("lesson",previewCsvRef("lesson",result),sourceName);
+    setPreview("pull",previewCsvRef("pull",
+      {items:result.items.filter(function(x){return x.kind==="pullout";})}),sourceName);
+  }else setPreview(kind,previewCsvRef(kind,result),sourceName);
   if(kind==="cal"){
     state.calendar={};
     result.items.forEach(function(d){state.calendar[d.date]=d;});
@@ -1753,13 +2059,38 @@ function applyRefResult(kind,result,sourceName){
     setSlotStatus("cal","已上載："+sourceName+"｜讀到 "+result.items.length+
       " 日校曆，Day／假期／活動已自動對落每節","ok");
     $("clear-cal").classList.remove("hidden");
-  }else if(kind==="lesson"){
+  }else if(result.combined&&!result.combinedFull){
+    var uploadedPull=result.items.filter(function(x){return x.kind==="pullout";});
+    var uploadedLessons=result.items.filter(function(x){return x.kind==="lesson";});
+    var merged=uploadedLessons.slice();
+    DEFAULT_LESSONS.forEach(function(d){
+      var overlap=uploadedLessons.some(function(u){
+        return u.dayLabel===d.dayLabel&&u.weekday===d.weekday&&
+          u.startTime<d.endTime&&d.startTime<u.endTime;});
+      if(!overlap)merged.push(d);
+    });
+    state.lessons=merged;state.lessonsSource=sourceName+"＋預設中文堂";
+    state.pullout=uploadedPull;state.pulloutSource=sourceName;state.combinedSource=sourceName;
+    setSlotStatus("lesson","已上載 Word 表："+sourceName+"｜中文堂未齊，已用 "+PRESET_YEAR+
+      " 預設補齊"+(presetExpired()?"（⚠預設過期，請核對）":""),presetExpired()?"warn":"ok");
+    setSlotStatus("pull","已由③ Word 表讀到 "+uploadedPull.length+" 個抽離時段，唔使再上載","ok");
+    $("clear-lesson").classList.remove("hidden");
+    $("clear-pull").classList.remove("hidden");
+  }else if(result.combined){
     state.lessons=result.items;state.lessonsSource=sourceName;
+    state.pullout=[];state.pulloutSource=sourceName;state.combinedSource=sourceName;
+    setSlotStatus("lesson","已上載合併表："+sourceName+"｜讀到 "+result.items.length+
+      " 個課堂／抽離／X時段，撞堂已用呢份表重計","ok");
+    setSlotStatus("pull","已由③合併表取代，唔使再上載，唔會同預設重複計","ok");
+    $("clear-lesson").classList.remove("hidden");
+    $("clear-pull").classList.remove("hidden");
+  }else if(kind==="lesson"){
+    state.lessons=result.items;state.lessonsSource=sourceName;state.combinedSource=null;
     setSlotStatus("lesson","已上載："+sourceName+"｜讀到 "+result.items.length+
       " 個課堂時段，撞堂已用呢份表重計","ok");
     $("clear-lesson").classList.remove("hidden");
   }else{
-    state.pullout=result.items;state.pulloutSource=sourceName;
+    state.pullout=result.items;state.pulloutSource=sourceName;state.combinedSource=null;
     setSlotStatus("pull","已上載："+sourceName+"｜讀到 "+result.items.length+
       " 個抽離課時段，撞堂已用呢份表重計","ok");
     $("clear-pull").classList.remove("hidden");
@@ -1852,6 +2183,30 @@ function init(){
   var js=$("jsStatus");
   if(js){js.className="ok";js.textContent="✓ 工具已載入，啲掣撳得。上載檔案撳每個位下面個框；下載如被預覽擋住，頁面會出藍色後備連結畀你撳。";}
   var nextMonth=new Date();nextMonth.setMonth(nextMonth.getMonth()+1);$("fallbackYear").value=nextMonth.getFullYear();
+  loadSettings();
+  ["setYear","setCode","setName"].forEach(function(id){
+    $(id).addEventListener("change",function(){
+      settings.schoolYear=$("setYear").value;
+      settings.teacherCode=$("setCode").value;
+      settings.teacherName=$("setName").value.trim()||settings.teacherName;
+      saveSettings();toast("設定已存喺呢部機瀏覽器");
+    });
+  });
+  $("exportSettingsBtn").addEventListener("click",function(){
+    downloadText("ST工具設定.json",JSON.stringify(settings,null,2),"application/json");
+  });
+  $("importSettingsFile").addEventListener("change",function(e){
+    var f=e.target.files[0];if(!f)return;
+    f.text().then(function(t){
+      var o=JSON.parse(t);
+      if(o.schoolYear)settings.schoolYear=o.schoolYear;
+      if(o.teacherCode)settings.teacherCode=o.teacherCode;
+      if(o.teacherName)settings.teacherName=o.teacherName;
+      $("setYear").value=settings.schoolYear;$("setCode").value=settings.teacherCode;
+      $("setName").value=settings.teacherName;saveSettings();toast("設定已匯入");
+    }).catch(function(){toast("設定檔讀唔到");});
+    e.target.value="";
+  });
   $("preset-lesson").innerHTML=presetHtml(DEFAULT_LESSONS);
   $("preset-pull").innerHTML=presetHtml(DEFAULT_PULLOUT);
 
@@ -1865,15 +2220,43 @@ function init(){
       e.target.value="";
     });
   });
+  document.querySelectorAll("[data-preview-copy]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var slot=btn.getAttribute("data-preview-copy"),ta=$("previewCsv-"+slot);
+      if(!ta||!ta.value)return;
+      ta.select();
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(ta.value).then(function(){toast("CSV 已複製");})
+          .catch(function(){toast("已選取 CSV，請長按複製");});
+      }else toast("已選取 CSV，請長按複製");
+    });
+  });
+  document.querySelectorAll("[data-preview-download]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var slot=btn.getAttribute("data-preview-download"),d=previewData[slot];
+      if(!d)return;
+      var names={st:"ST節次預覽.csv",cal:"校曆預覽.csv",lesson:"課堂合併表預覽.csv",pull:"抽離課預覽.csv"};
+      downloadText(names[slot]||"預覽.csv","\ufeff"+d.csv,"text/csv;charset=utf-8");
+    });
+  });
   document.querySelectorAll("[data-paste]").forEach(function(btn){
     btn.addEventListener("click",function(){handlePaste(btn.getAttribute("data-paste"));});
   });
   document.querySelectorAll("[data-clear-ref]").forEach(function(btn){
     btn.addEventListener("click",function(){
       var kind=btn.getAttribute("data-clear-ref");
+      clearPreview(kind);
       if(kind==="cal"){
         state.calendar={};state.calendarSource=null;state.calendarCount=0;
         setSlotStatus("cal","未上載——Day 用推算，假期未核對","warn");
+      }else if(state.combinedSource){
+        state.lessons=DEFAULT_LESSONS.slice();state.lessonsSource=null;
+        state.pullout=DEFAULT_PULLOUT.slice();state.pulloutSource=null;state.combinedSource=null;
+        setSlotStatus("lesson","未上載——用內置預設課堂表","");
+        setSlotStatus("pull","未上載——用內置預設 K 抽離課","");
+        clearPreview("lesson");clearPreview("pull");
+        $("clear-lesson").classList.add("hidden");
+        $("clear-pull").classList.add("hidden");
       }else if(kind==="lesson"){
         state.lessons=DEFAULT_LESSONS.slice();state.lessonsSource=null;
         setSlotStatus("lesson","未上載——用內置預設課堂表","");
@@ -2030,7 +2413,7 @@ function init(){
 if(typeof document!=="undefined"&&document.getElementById("app"))init();
 if(typeof module!=="undefined"&&module.exports){
   module.exports={interpretStRows:interpretStRows,interpretStBlockSheets:interpretStBlockSheets,interpretSchoolCalendarSheets:interpretSchoolCalendarSheets,interpretOcrText:interpretOcrText,interpretCommitments:interpretCommitments,
-    interpretCalendar:interpretCalendar,findClashes:findClashes,guessDayLabel:guessDayLabel,
+    interpretCalendar:interpretCalendar,findClashes:findClashes,guessDayLabel:guessDayLabel,parseXlsx:parseXlsx,parseDocx:parseDocx,transformDocxTable:transformDocxTable,parseDocxTable:parseDocxTable,previewCsvSt:previewCsvSt,previewCsvRef:previewCsvRef,toCsv:toCsv,settings:settings,PRESET_YEAR:PRESET_YEAR,
     DEFAULT_LESSONS:DEFAULT_LESSONS,DEFAULT_PULLOUT:DEFAULT_PULLOUT,TRIAL:TRIAL,
     parseCsv:parseCsv,parseDelimitedText:parseDelimitedText};
 }
