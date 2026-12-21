@@ -534,6 +534,23 @@ var DEFAULT_PULLOUT = [
   {title:"K 1B、1C、2D中功（星期四抽離）",date:null,weekday:4,dayLabel:null,startTime:"14:15",endTime:"14:50",kind:"pullout"}
 ];
 
+var DEFAULT_COLLEAGUE_PULL = [
+  {title:"S 5A中閱（抽離）",date:null,weekday:null,dayLabel:"B",startTime:"09:15",endTime:"09:50",kind:"pullout",owner:"S"},
+  {title:"S 3C中閱（抽離）",date:null,weekday:null,dayLabel:"E",startTime:"10:40",endTime:"11:15",kind:"pullout",owner:"S"},
+  {title:"R 3C+中閱（抽離）",date:null,weekday:null,dayLabel:"E",startTime:"10:40",endTime:"11:15",kind:"pullout",owner:"R"},
+  {title:"R 6C中作（抽離）",date:null,weekday:null,dayLabel:"B",startTime:"11:30",endTime:"12:05",kind:"pullout",owner:"R"},
+  {title:"S 1C中閱（抽離）",date:null,weekday:null,dayLabel:"D",startTime:"11:30",endTime:"12:05",kind:"pullout",owner:"S"},
+  {title:"S 1B中閱（抽離）",date:null,weekday:null,dayLabel:"D",startTime:"12:05",endTime:"12:40",kind:"pullout",owner:"S"},
+  {title:"R 6C中作（抽離）",date:null,weekday:null,dayLabel:"B",startTime:"12:05",endTime:"12:40",kind:"pullout",owner:"R"},
+  {title:"R 6C中閱（抽離）",date:null,weekday:null,dayLabel:"C",startTime:"13:40",endTime:"14:15",kind:"pullout",owner:"R"},
+  {title:"S 4C+中閱（抽離）",date:null,weekday:null,dayLabel:"F",startTime:"13:40",endTime:"14:15",kind:"pullout",owner:"S"},
+  {title:"R 3C+生命（抽離）",date:null,weekday:2,dayLabel:null,startTime:"14:15",endTime:"14:45",kind:"pullout",owner:"R"},
+  {title:"S 4C+生命（抽離）",date:null,weekday:2,dayLabel:null,startTime:"14:15",endTime:"14:45",kind:"pullout",owner:"S"},
+  {title:"R 1B數功（抽離）",date:null,weekday:1,dayLabel:null,startTime:"14:55",endTime:"15:30",kind:"pullout",owner:"R"},
+  {title:"R 3C+生命（抽離）",date:null,weekday:2,dayLabel:null,startTime:"14:55",endTime:"15:30",kind:"pullout",owner:"R"},
+  {title:"S 4C+生命（抽離）",date:null,weekday:2,dayLabel:null,startTime:"14:55",endTime:"15:30",kind:"pullout",owner:"S"}
+];
+var TEACHER_NAMES = {K:"Kimmy",R:"Rachel",S:"Suki"};
 var PRESET_YEAR="2026/27";
 var settings={schoolYear:PRESET_YEAR,teacherCode:"K",teacherName:"Kimmy"};
 function presetExpired(){
@@ -783,30 +800,37 @@ function parseDocxTable(tbl){
 }
 function docxGroupValue(cells,opts){
   opts=opts||{};var code=(opts.teacherCode||"K").toUpperCase();
-  var colorMap={K:"FFFF99",R:"FFCCFF",S:"CCFFCC"};var targetFill=colorMap[code]||"FFFF99";
+  var colorOwner={FFFF99:"K",FFCCFF:"R",CCFFCC:"S"};
   var seen={},out=[];
+  function push(v){if(v&&!seen[v]){seen[v]=1;out.push(v);}}
   cells.forEach(function(c){
     if(!c.text||c.carried)return;
-    var key=c.text+"|"+c.fill;if(seen[key])return;seen[key]=1;
     var lines=c.text.split("\n").map(function(x){return x.trim();}).filter(Boolean);
     if(!lines.length)return;
-    var first=lines[0],rest=lines.slice(1);
-    if((c.fill==="FFCCFF"||c.fill==="CCFFCC"||c.fill==="FFFF99")&&c.fill!==targetFill)return;
+    var first=lines[0];
     if(c.fill==="000000")return;
+    var owner=colorOwner[c.fill]||null;
+    var prefix=/^([KRS])\s+(.+)$/.exec(first);
+    if(owner||prefix){
+      var oc=owner||prefix[1];
+      var label=prefix?prefix[2]:first;
+      if(/^(中文|中作|中閱|中默|中功|童軍|早會|X)$/.test(label))return;
+      push(oc+" "+label+(label.indexOf("抽離")<0?"（抽離）":""));
+      return;
+    }
     var personalSubject=opts.personal&&/^\d[A-D]\+?\s*(中閱|中作|生命|中功|數功)/.test(first);
     var personalSubject2=opts.personal&&/^\d[A-D]、.*(中功|數功)/.test(first);
-    if(c.fill===targetFill||new RegExp("^"+code+"\\s").test(first)||
-       (opts.teacherName&&c.text.indexOf(opts.teacherName)>=0)||personalSubject||personalSubject2){
-      if(!new RegExp("^"+code+"\\s").test(first))first=code+" "+first;
-      if(first.indexOf("抽離")<0)first+="（抽離）";
-      out.push([first].concat(rest).join("\n"));return;
+    if(personalSubject||personalSubject2||
+       (opts.teacherName&&c.text.indexOf(opts.teacherName)>=0&&
+        /^\d[A-D]/.test(first))){
+      push(code+" "+first+(first.indexOf("抽離")<0?"（抽離）":""));return;
     }
-    if(first==="X"){out.push("X（ST同事代帶）");return;}
-    if(/^(中文|中作|中閱|中默)$/.test(first)){out.push("3+"+first);return;}
-    if(first==="中功"){out.push("3+中功");return;}
-    if(first==="童軍"||/^早會/.test(first)){out.push(first);return;}
+    if(first==="X"){push("X（ST同事代帶）");return;}
+    if(/^(中文|中作|中閱|中默)$/.test(first)){push("3+"+first);return;}
+    if(first==="中功"){push("3+中功");return;}
+    if(first==="童軍"||/^早會/.test(first)){push(first);return;}
   });
-  return out[0]||"";
+  return out.join("；");
 }
 function transformDocxTable(rows,opts){
   var morning=-1,afternoon=-1,dayGroups=[],weekGroups=[];
@@ -1256,7 +1280,7 @@ function timesFromCells(row,map){
   return (start&&end)?{startTime:start,endTime:end}:null;
 }
 function commitmentKind(title,fallback){
-  if(/抽離/.test(title)||/^K\s/.test(title))return "pullout";
+  if(/抽離/.test(title)||/^[KRS]\s/.test(title))return "pullout";
   if(/中文|中作|中閱|中默|中功|童軍|早會|X（ST/.test(title))return "lesson";
   return fallback;
 }
@@ -1278,21 +1302,29 @@ function interpretCommitments(rows,fallbackYear,kind){
       }
       if(!range)continue;
       columns.forEach(function(col){
-        var title=String(row[col.idx]||"").trim().split(/\n/)[0].trim().replace(/\s+/g," ");
-        if(!title||/^(空堂|小息|午膳|午休|放學|-|—)$/.test(title))return;
-        items.push({title:title,date:null,weekday:col.weekday,dayLabel:col.dayLabel,
-          startTime:range.start,endTime:range.end,kind:commitmentKind(title,kind)});
+        var cellText=String(row[col.idx]||"").trim().split(/\n/)[0].trim().replace(/\s+/g," ");
+        cellText.split("；").forEach(function(title){
+          title=title.trim();
+          if(!title||/^(空堂|小息|午膳|午休|放學|-|—)$/.test(title))return;
+          var om=/^([KRS])\s/.exec(title);
+          items.push({title:title,date:null,weekday:col.weekday,dayLabel:col.dayLabel,
+            startTime:range.start,endTime:range.end,kind:commitmentKind(title,kind),
+            owner:om?om[1]:(typeof settings!=="undefined"?settings.teacherCode:"K")});
+        });
       });
     }
     if(items.length>0){
       notes.push("已按「橫行 Day／星期、直行時間」嘅表格格式讀取；空堂、小息、午膳唔當撞堂。");
       var seenItem={},uniq=[];
-      items.forEach(function(x){var k=[x.title,x.dayLabel,x.weekday,x.startTime,x.endTime,x.kind].join("|");
+      items.forEach(function(x){var k=[x.title,x.dayLabel,x.weekday,x.startTime,x.endTime,x.kind,x.owner].join("|");
         if(!seenItem[k]){seenItem[k]=1;uniq.push(x);}});
       items=uniq;
-      var combined=items.some(function(x){return x.kind==="pullout";})&&
+      var ownCode=typeof settings!=="undefined"?settings.teacherCode:"K";
+      var combined=items.some(function(x){return x.kind==="pullout"&&x.owner===ownCode;})&&
         items.some(function(x){return x.kind==="lesson";});
       var lessonCount=items.filter(function(x){return x.kind==="lesson"&&!/早會/.test(x.title);}).length;
+      var colleagueCount=items.filter(function(x){return x.kind==="pullout"&&x.owner!==ownCode;}).length;
+      if(colleagueCount>0)notes.push("同一張表已記錄埋同事抽離 "+colleagueCount+" 個時段（R／S），撞堂要代帶時會按佢哋當時有冇堂建議邊個代。");
       var combinedFull=combined&&(lessonCount>=8||items.some(function(x){return /^X/.test(x.title);}));
       if(combined)notes.push(combinedFull?
         "呢份係課堂＋抽離合併表，已一次過取代③④預設，唔會重複計。":
@@ -1337,11 +1369,14 @@ function interpretCommitments(rows,fallbackYear,kind){
       continue;
     }
     if(/^(空堂|小息|午膳|午休|放學)$/.test(title))continue;
+    var om2=/^([KRS])\s/.exec(title);
     items.push({title:title,date:date,weekday:weekday,dayLabel:dayLabel,
-      startTime:times.startTime,endTime:times.endTime,kind:commitmentKind(title,kind)});
+      startTime:times.startTime,endTime:times.endTime,kind:commitmentKind(title,kind),
+      owner:om2?om2[1]:(typeof settings!=="undefined"?settings.teacherCode:"K")});
   }
   if(items.length===0)throw new Error("檔案入面讀唔到任何完整時段，請核對格式。");
-  var combined2=items.some(function(x){return x.kind==="pullout";})&&
+  var ownCode2=typeof settings!=="undefined"?settings.teacherCode:"K";
+  var combined2=items.some(function(x){return x.kind==="pullout"&&x.owner===ownCode2;})&&
     items.some(function(x){return x.kind==="lesson";});
   var lessonCount2=items.filter(function(x){return x.kind==="lesson"&&!/早會/.test(x.title);}).length;
   var combinedFull2=combined2&&(lessonCount2>=8||items.some(function(x){return /^X/.test(x.title);}));
@@ -1550,6 +1585,7 @@ anomalies:[],notes:[],
 calendar:{},calendarSource:null,calendarCount:0,
 lessons:DEFAULT_LESSONS.slice(),lessonsSource:null,
 pullout:DEFAULT_PULLOUT.slice(),pulloutSource:null,combinedSource:null,
+colleaguePullout:DEFAULT_COLLEAGUE_PULL.slice(),
 rangeStart:"",rangeEnd:"",buffer:0,
 dayOverrides:{}
 };
@@ -1557,7 +1593,7 @@ function makeSession(raw){
 return {id:nextId++,date:raw.date,fileDay:raw.fileDay||null,dayLabel:null,daySource:"",
 startTime:raw.startTime,endTime:raw.endTime,classLabel:raw.classLabel,
 teacherLabel:raw.teacherLabel||"",studentName:raw.studentName||"",
-fileCover:!!raw.fileCover,cover:false,coverManual:false,clashReason:"",
+fileCover:!!raw.fileCover,cover:false,coverManual:false,clashReason:"",coverBy:"",coverSuggestion:"",
 status:"scheduled",statusReason:"",statusManual:false,remark:raw.remark||"",seq:raw.seq||0};
 }
 function processSessions(){
@@ -1593,6 +1629,41 @@ s.cover=true;s.clashReason="原檔標示同事代帶";
 s.cover=false;s.clashReason="";
 }
 }
+});
+/* 代帶建議：按同一張抽離表睇 R／S 當時有冇抽離，平衡分配、唔重疊派同一人 */
+var ownCode=typeof settings!=="undefined"?settings.teacherCode:"K";
+var colleagueCodes=["K","R","S"].filter(function(c){return c!==ownCode;});
+var assignedCount={},assignedSlots={};
+colleagueCodes.forEach(function(c){assignedCount[c]=0;assignedSlots[c]=[];});
+state.sessions.slice().sort(function(a,b){
+  return (a.date+" "+a.startTime).localeCompare(b.date+" "+b.startTime)||((a.seq||0)-(b.seq||0));
+}).forEach(function(s){
+  s.coverBy="";s.coverSuggestion="";
+  if(!s.cover||s.status==="cancelled")return;
+  var free=[],busy=[];
+  colleagueCodes.forEach(function(c){
+    var mine=(state.colleaguePullout||[]).filter(function(x){return x.owner===c;});
+    var clashes=findClashes(s,mine,0);
+    var sameSlot=assignedSlots[c].some(function(t){
+      return t.date===s.date&&t.start===s.startTime&&t.end===s.endTime;});
+    if(sameSlot)s._sameSlotPick=c;
+    var doubleBooked=!sameSlot&&assignedSlots[c].some(function(t){
+      return t.date===s.date&&t.start<s.endTime&&s.startTime<t.end;});
+    if(clashes.length>0)busy.push(c+" "+(TEACHER_NAMES[c]||"")+"有"+clashes[0].commitment.title);
+    else if(doubleBooked)busy.push(c+" "+(TEACHER_NAMES[c]||"")+"已建議代另一節重疊 ST");
+    else free.push(c);
+  });
+  if(free.length>0){
+    free.sort(function(a,b){return assignedCount[a]-assignedCount[b];});
+    var pick=(s._sameSlotPick&&free.indexOf(s._sameSlotPick)>=0)?s._sameSlotPick:free[0];
+    s.coverBy=pick;if(s._sameSlotPick!==pick)assignedCount[pick]++;
+    assignedSlots[pick].push({date:s.date,start:s.startTime,end:s.endTime});
+    s.coverSuggestion="建議 "+pick+" "+(TEACHER_NAMES[pick]||"")+" 代帶（抽離表顯示當時冇堂"+
+      ((free.filter(function(c){return c!==pick;}).length>0)?"；"+free.filter(function(c){return c!==pick;})[0]+" "+(TEACHER_NAMES[free.filter(function(c){return c!==pick;})[0]]||"")+" 都冇堂":"")+
+      (busy.length?"；"+busy.join("、"):"")+"）";
+  }else{
+    s.coverSuggestion="R／S 抽離表顯示當時都有堂（"+busy.join("、")+"），要搵其他同事代帶";
+  }
 });
 var processNotes=[];
 var guessed=Object.keys(guessedDays).sort();
@@ -1656,8 +1727,8 @@ var cls=s.status==="cancelled"?"cancelled":(cal&&cal.kind==="holiday"?"holiday":
 return "<tr class=\""+cls+"\"><td class=\"time\">"+s.startTime+"–"+s.endTime+"</td>"+
 "<td><strong>"+esc(s.classLabel)+"</strong></td>"+
 "<td>"+esc(s.teacherLabel||"—")+"</td><td>107室</td>"+
-"<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?"同事代帶":"自己帶")+"</td>"+
-"<td>"+esc(s.clashReason||"—")+"</td>"+
+"<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?("同事代帶"+(s.coverBy?"（建議 "+s.coverBy+" "+(TEACHER_NAMES[s.coverBy]||"")+"）":"")):"自己帶")+"</td>"+
+"<td>"+esc((s.clashReason||"—")+(s.coverSuggestion?"；"+s.coverSuggestion:""))+"</td>"+
 "<td>"+STATUS_LABEL[s.status]+(s.statusReason?"："+esc(s.statusReason):"")+"</td>"+
 "<td>"+esc(s.remark||"—")+"</td></tr>";
 }).join("");
@@ -1696,7 +1767,7 @@ return "<tr class=\""+(s.cover?"cover":"")+"\">"+
 "<td class=\"date\">"+fmtDate(s.date)+(s.dayLabel?" Day "+s.dayLabel:"")+"<br><small>"+s.date+"</small></td>"+
 "<td class=\"time\">"+s.startTime+"–"+s.endTime+"</td><td><strong>"+esc(s.classLabel)+"</strong></td>"+
 "<td>"+esc(s.remark||"—")+"</td><td>107室</td>"+
-"<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?"同事代帶接送":"自己帶")+"</td>"+
+"<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?("同事代帶接送"+(s.coverBy?"（建議 "+s.coverBy+" "+(TEACHER_NAMES[s.coverBy]||"")+"）":"")):"自己帶")+"</td>"+
 "<td>"+STATUS_LABEL[s.status]+(s.statusReason?"："+esc(s.statusReason):"")+"</td></tr>";
 }).join("");
 return "<h2>"+esc(teacher)+"（"+list.length+" 節）</h2>"+
@@ -1766,9 +1837,9 @@ var cal=state.calendar[s.date];
 lines.push([s.date,"星期"+weekdayOf(s.date),
 s.dayLabel?"Day "+s.dayLabel:"Day未填",
 s.startTime+"-"+s.endTime,s.classLabel,"107室",
-s.cover?"同事代帶":"自己帶",s.cover?"冇提醒":"提醒5分鐘",
+s.cover?("同事代帶"+(s.coverBy?"（建議 "+s.coverBy+" "+(TEACHER_NAMES[s.coverBy]||"")+"）":"")):"自己帶",s.cover?"冇提醒":"提醒5分鐘",
 "狀態："+STATUS_LABEL[s.status]+(s.statusReason?"（"+s.statusReason+"）":""),
-"撞堂原因："+(s.clashReason||"—"),
+"撞堂原因："+(s.clashReason||"—")+(s.coverSuggestion?"；"+s.coverSuggestion:""),
 "校曆："+(cal&&cal.title?cal.title:"—"),
 "備註："+(s.remark||"—")].join("｜"));
 });
@@ -1805,7 +1876,8 @@ sessions.forEach(function(s){
 var cal=state.calendar[s.date];
 rows.push([s.date,"星期"+weekdayOf(s.date),s.dayLabel?"Day "+s.dayLabel:"",
 s.startTime,s.endTime,s.classLabel,s.teacherLabel,"107室",
-s.cover?"同事代帶":"自己帶",s.clashReason,STATUS_LABEL[s.status],s.statusReason,
+s.cover?("同事代帶"+(s.coverBy?"（建議 "+s.coverBy+" "+(TEACHER_NAMES[s.coverBy]||"")+"）":"")):"自己帶",
+(s.clashReason||"")+(s.coverSuggestion?"；"+s.coverSuggestion:""),STATUS_LABEL[s.status],s.statusReason,
 cal?cal.title:"",s.remark]);
 });
 return "﻿"+rows.map(function(r){return r.map(cell).join(",");}).join("\r\n");
@@ -1905,9 +1977,10 @@ function render(){
           "<div class=\"time\">"+s.startTime+"–"+s.endTime+" · 107室</div>"+
           "<div class=\"cls\">"+esc(s.classLabel)+"</div>"+
           (s.teacherLabel?"<div class=\"meta\">老師："+esc(s.teacherLabel)+"</div>":"")+
-          "<div class=\"who\">"+(s.cover?"同事代帶（冇提醒）":"自己帶（提醒5分鐘）")+
+          "<div class=\"who\">"+(s.cover?("同事代帶（冇提醒）"+(s.coverBy?" · 建議 "+s.coverBy+" "+(TEACHER_NAMES[s.coverBy]||""):"")):"自己帶（提醒5分鐘）")+
           (s.coverManual?" · 手動":"")+"</div>"+
           (s.clashReason?"<div class=\"reason\">"+esc(s.clashReason)+"</div>":"")+
+          (s.coverSuggestion?"<div class=\"reason\">"+esc(s.coverSuggestion)+"</div>":"")+
           (s.status!=="scheduled"?"<div class=\"meta\">狀態："+STATUS_LABEL[s.status]+
             (s.statusReason?"——"+esc(s.statusReason):"")+"</div>":"")+
           "<div class=\"controls noprint\">"+
@@ -1995,10 +2068,10 @@ function previewCsvRef(kind,result){
     });
     return toCsv(rows);
   }
-  var rows2=[["Day","星期","開始","結束","類型","課堂"]];
+  var rows2=[["Day","星期","開始","結束","類型","老師代號","課堂"]];
   result.items.forEach(function(x){
     rows2.push([x.dayLabel||"",x.weekday!=null?"星期"+WEEKDAYS[x.weekday]:"",
-      x.startTime,x.endTime,x.kind==="pullout"?"抽離課":"課堂",
+      x.startTime,x.endTime,x.kind==="pullout"?"抽離課":"課堂",x.owner||"",
       String(x.title||"").split("\n")[0]]);
   });
   return toCsv(rows2);
@@ -2073,7 +2146,9 @@ function applyRefResult(kind,result,sourceName){
       " 日校曆，Day／假期／活動已自動對落每節","ok");
     $("clear-cal").classList.remove("hidden");
   }else if(result.combined&&!result.combinedFull){
-    var uploadedPull=result.items.filter(function(x){return x.kind==="pullout";});
+    var ownC=settings.teacherCode;
+    var uploadedPull=result.items.filter(function(x){return x.kind==="pullout"&&x.owner===ownC;});
+    state.colleaguePullout=result.items.filter(function(x){return x.kind==="pullout"&&x.owner!==ownC;});
     var uploadedLessons=result.items.filter(function(x){return x.kind==="lesson";});
     var merged=uploadedLessons.slice();
     DEFAULT_LESSONS.forEach(function(d){
@@ -2090,7 +2165,10 @@ function applyRefResult(kind,result,sourceName){
     $("clear-lesson").classList.remove("hidden");
     $("clear-pull").classList.remove("hidden");
   }else if(result.combined){
-    state.lessons=result.items;state.lessonsSource=sourceName;
+    var ownC2=settings.teacherCode;
+    state.lessons=result.items.filter(function(x){return !(x.kind==="pullout"&&x.owner!==ownC2);});
+    state.colleaguePullout=result.items.filter(function(x){return x.kind==="pullout"&&x.owner!==ownC2;});
+    state.lessonsSource=sourceName;
     state.pullout=[];state.pulloutSource=sourceName;state.combinedSource=sourceName;
     setSlotStatus("lesson","已上載合併表："+sourceName+"｜讀到 "+result.items.length+
       " 個課堂／抽離／X時段，撞堂已用呢份表重計","ok");
@@ -2103,7 +2181,11 @@ function applyRefResult(kind,result,sourceName){
       " 個課堂時段，撞堂已用呢份表重計","ok");
     $("clear-lesson").classList.remove("hidden");
   }else{
-    state.pullout=result.items;state.pulloutSource=sourceName;state.combinedSource=null;
+    var ownC3=settings.teacherCode;
+    var colItems=result.items.filter(function(x){return x.kind==="pullout"&&x.owner&&x.owner!==ownC3;});
+    if(colItems.length>0)state.colleaguePullout=colItems;
+    state.pullout=result.items.filter(function(x){return !(x.kind==="pullout"&&x.owner&&x.owner!==ownC3);});
+    state.pulloutSource=sourceName;state.combinedSource=null;
     setSlotStatus("pull","已上載："+sourceName+"｜讀到 "+result.items.length+
       " 個抽離課時段，撞堂已用呢份表重計","ok");
     $("clear-pull").classList.remove("hidden");
@@ -2265,6 +2347,7 @@ function init(){
       }else if(state.combinedSource){
         state.lessons=DEFAULT_LESSONS.slice();state.lessonsSource=null;
         state.pullout=DEFAULT_PULLOUT.slice();state.pulloutSource=null;state.combinedSource=null;
+        state.colleaguePullout=DEFAULT_COLLEAGUE_PULL.slice();
         setSlotStatus("lesson","未上載——用內置預設課堂表","");
         setSlotStatus("pull","未上載——用內置預設 K 抽離課","");
         clearPreview("lesson");clearPreview("pull");
@@ -2428,7 +2511,7 @@ if(typeof module!=="undefined"&&module.exports){
   module.exports={interpretStRows:interpretStRows,interpretStBlockSheets:interpretStBlockSheets,interpretSchoolCalendarSheets:interpretSchoolCalendarSheets,interpretOcrText:interpretOcrText,interpretCommitments:interpretCommitments,
     interpretCalendar:interpretCalendar,findClashes:findClashes,guessDayLabel:guessDayLabel,parseXlsx:parseXlsx,parseDocx:parseDocx,transformDocxTable:transformDocxTable,parseDocxTable:parseDocxTable,previewCsvSt:previewCsvSt,previewCsvRef:previewCsvRef,toCsv:toCsv,settings:settings,PRESET_YEAR:PRESET_YEAR,
     DEFAULT_LESSONS:DEFAULT_LESSONS,DEFAULT_PULLOUT:DEFAULT_PULLOUT,TRIAL:TRIAL,
-    parseCsv:parseCsv,parseDelimitedText:parseDelimitedText,teacherBody:teacherBody,timetableBody:timetableBody,teacherFromRemark:teacherFromRemark,state:state,makeSession:makeSession,processSessions:processSessions,filteredSessions:filteredSessions};
+    parseCsv:parseCsv,parseDelimitedText:parseDelimitedText,teacherBody:teacherBody,timetableBody:timetableBody,DEFAULT_COLLEAGUE_PULL:DEFAULT_COLLEAGUE_PULL,teacherFromRemark:teacherFromRemark,state:state,makeSession:makeSession,processSessions:processSessions,filteredSessions:filteredSessions};
 }
 </script>
 </body>
