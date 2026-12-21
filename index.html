@@ -466,7 +466,7 @@ details .inner{padding:8px 2px}
       <span class="small">列印方法：下載上面 HTML 檔，用瀏覽器開啟再列印，顏色會保留。</span>
     </div>
     <h3 style="margin-top:16px">老師 Highlight 清單預覽</h3>
-    <p class="small">按老師（冇老師欄就按班別）分組，橙色行＝同事代帶接送，highlight 自己嗰組就得。</p>
+    <p class="small">按 Excel 備註實際老師名分組（唔分班），節次跟 Excel 順序，每組列明要 highlight 邊幾節；橙色行＝同事代帶接送。</p>
     <div class="previewbox" id="teacherPreview" data-dynamic style="max-height:460px;overflow:auto"></div>
 
     <h3 style="margin-top:18px">學生通知條</h3>
@@ -576,6 +576,10 @@ function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"
 function weekdayOf(date){return WEEKDAYS[new Date(date+"T00:00:00").getDay()]||"";}
 function weekdayNum(date){return new Date(date+"T00:00:00").getDay();}
 function fmtDate(date){var p=date.split("-");return Number(p[1])+"月"+Number(p[2])+"日（星期"+weekdayOf(date)+"）";}
+function teacherFromRemark(remark){
+var m=/^(\S+)[\s　]+([\u3400-\u9fff]{2,4})(?:[\s　]|$)/.exec(String(remark||"").trim());
+return m?m[2]:"";
+}
 function minutes(t){var p=t.split(":").map(Number);return p[0]*60+p[1];}
 function addDays(date,n){var d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);
   return d.toISOString().slice(0,10);}
@@ -1019,14 +1023,13 @@ function interpretStRows(rows,fallbackYear){
     sessions.push({
       date:date,fileDay:/^[A-F]$/.test(dayRaw)?dayRaw:null,
       startTime:startTime,endTime:endTime,classLabel:classLabel,
-      teacherLabel:cell(row,"teacher"),studentName:cell(row,"student"),
+      teacherLabel:cell(row,"teacher")||teacherFromRemark(remark),studentName:cell(row,"student"),seq:sessions.length,
       fileCover:fileCover,remark:remark
     });
   }
   if(sessions.length===0)throw new Error("檔案入面讀唔到任何一節完整嘅日期、時間同班別，請核對原檔格式。");
   sessions.sort(function(a,b){
-    return (a.date+" "+a.startTime+" "+a.classLabel+" "+a.studentName)
-      .localeCompare(b.date+" "+b.startTime+" "+b.classLabel+" "+b.studentName);
+    return (a.date+" "+a.startTime).localeCompare(b.date+" "+b.startTime)||((a.seq||0)-(b.seq||0));
   });
   var seen={};
   sessions.forEach(function(s){
@@ -1107,9 +1110,11 @@ function interpretStBlockSheets(sheets){
           var made=0;
           classes.forEach(function(cls,idx){
             if(!/^[1-6][A-D]\+?$/.test(cls)){skipped++;return;}
+            var rem=remarks[idx]||remarks[0]||"";
             sessions.push({date:date,fileDay:dayLabel,startTime:range.start,endTime:range.end,
-              classLabel:cls,teacherLabel:"",studentName:names[idx]||names[0]||"",
-              fileCover:false,remark:remarks[idx]||remarks[0]||""});
+              classLabel:cls,teacherLabel:teacherFromRemark(rem),
+              studentName:names[idx]||names[0]||"",
+              fileCover:false,remark:rem,seq:sessions.length});
             made++;
           });
           if(made===0&&classCell)skipped++;
@@ -1118,7 +1123,7 @@ function interpretStBlockSheets(sheets){
     }
   });
   if(sessions.length===0)return null;
-  sessions.sort(function(a,b){return (a.date+" "+a.startTime+" "+a.classLabel).localeCompare(b.date+" "+b.startTime+" "+b.classLabel);});
+  sessions.sort(function(a,b){return (a.date+" "+a.startTime).localeCompare(b.date+" "+b.startTime)||((a.seq||0)-(b.seq||0));});
   var seen={},dedup=[];
   sessions.forEach(function(x){
     var k=[x.date,x.startTime,x.classLabel,x.studentName].join("|");
@@ -1553,7 +1558,7 @@ return {id:nextId++,date:raw.date,fileDay:raw.fileDay||null,dayLabel:null,daySou
 startTime:raw.startTime,endTime:raw.endTime,classLabel:raw.classLabel,
 teacherLabel:raw.teacherLabel||"",studentName:raw.studentName||"",
 fileCover:!!raw.fileCover,cover:false,coverManual:false,clashReason:"",
-status:"scheduled",statusReason:"",statusManual:false,remark:raw.remark||""};
+status:"scheduled",statusReason:"",statusManual:false,remark:raw.remark||"",seq:raw.seq||0};
 }
 function processSessions(){
 var warnings=[],guessedDays={},weekendDays={};
@@ -1605,7 +1610,7 @@ if(state.rangeStart&&s.date<state.rangeStart)return false;
 if(state.rangeEnd&&s.date>state.rangeEnd)return false;
 return true;
 }).sort(function(a,b){
-return (a.date+" "+a.startTime+" "+a.classLabel).localeCompare(b.date+" "+b.startTime+" "+b.classLabel);
+return (a.date+" "+a.startTime).localeCompare(b.date+" "+b.startTime)||((a.seq||0)-(b.seq||0));
 });
 }
 function activeSessions(list){
@@ -1624,6 +1629,8 @@ var PRINT_CSS="@page{size:A4;margin:12mm}"+
 "table{width:100%;border-collapse:collapse;font-size:13px}"+
 "th,td{border:1px solid #b9c8c4;padding:6px 7px;text-align:left;vertical-align:top}"+
 "th{background:#e2f2ee}tr.cover td{background:#ffe8d1}tr.holiday td{background:#e6eae8}"+
+"td.date,th.date{white-space:nowrap;min-width:118px;width:15%}td.time,th.time{white-space:nowrap;min-width:96px;width:12%}"+
+".hl-line{background:#fff7d6;border:1px solid #e5cf7a;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 8px}"+
 "tr.cancelled td{color:#8a8a8a;text-decoration:line-through}"+
 ".badge{font-weight:700}.cover-text{color:#c2410c}.self-text{color:#15803d}"+
 ".legend{font-size:12px;margin:8px 0}.legend span{display:inline-block;padding:2px 10px;border-radius:999px;margin-right:6px;border:1px solid #b9c8c4}"+
@@ -1646,7 +1653,7 @@ var dayLabel=null;
 day.forEach(function(s){if(s.dayLabel)dayLabel=s.dayLabel;});
 var rows=day.map(function(s){
 var cls=s.status==="cancelled"?"cancelled":(cal&&cal.kind==="holiday"?"holiday":(s.cover?"cover":""));
-return "<tr class=\""+cls+"\"><td>"+s.startTime+"–"+s.endTime+"</td>"+
+return "<tr class=\""+cls+"\"><td class=\"time\">"+s.startTime+"–"+s.endTime+"</td>"+
 "<td><strong>"+esc(s.classLabel)+"</strong></td>"+
 "<td>"+esc(s.teacherLabel||"—")+"</td><td>107室</td>"+
 "<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?"同事代帶":"自己帶")+"</td>"+
@@ -1656,7 +1663,7 @@ return "<tr class=\""+cls+"\"><td>"+s.startTime+"–"+s.endTime+"</td>"+
 }).join("");
 return "<h2>"+fmtDate(date)+(dayLabel?" Day "+dayLabel:"")+" <small>"+date+"</small></h2>"+
 (cal&&cal.title?"<div class=\"sub\">校曆："+esc(cal.title)+"（"+CAL_LABEL[cal.kind]+"）</div>":"")+
-"<table><thead><tr><th>時間</th><th>班別</th><th>老師</th><th>地點</th><th>邊個帶</th>"+
+"<table><thead><tr><th class=\"time\">時間</th><th>班別</th><th>老師</th><th>地點</th><th>邊個帶</th>"+
 "<th>撞堂原因</th><th>狀態</th><th>備註</th></tr></thead><tbody>"+rows+"</tbody></table>";
 }).join("");
 var coverCount=activeSessions(sessions).filter(function(s){return s.cover;}).length;
@@ -1670,29 +1677,35 @@ return "<h1>言語治療時間表（107室）</h1>"+
 function teacherBody(sessions){
 var groups={},order=[];
 sessions.forEach(function(s){
-var keys=s.teacherLabel?[s.teacherLabel]:classParts(s.classLabel).map(function(c){return c+" 班老師";});
-keys.forEach(function(k){
+var k=s.teacherLabel||teacherFromRemark(s.remark)||"（備註冇寫老師）";
 if(!groups[k]){groups[k]=[];order.push(k);}
 groups[k].push(s);
 });
+order.sort(function(a,b){
+if(a==="（備註冇寫老師）")return 1;
+if(b==="（備註冇寫老師）")return -1;
+return 0;
 });
-order.sort(function(a,b){return a.localeCompare(b,"zh-Hant");});
 var sections=order.map(function(teacher){
 var list=groups[teacher];
+var hl=list.map(function(s){
+return fmtDate(s.date)+" "+s.startTime+"–"+s.endTime+" "+s.classLabel;
+}).join("；");
 var rows=list.map(function(s){
 return "<tr class=\""+(s.cover?"cover":"")+"\">"+
-"<td>"+s.date+"（星期"+weekdayOf(s.date)+"）"+(s.dayLabel?" Day "+s.dayLabel:"")+"</td>"+
-"<td>"+s.startTime+"–"+s.endTime+"</td><td><strong>"+esc(s.classLabel)+"</strong></td>"+
-"<td>107室</td>"+
+"<td class=\"date\">"+fmtDate(s.date)+(s.dayLabel?" Day "+s.dayLabel:"")+"<br><small>"+s.date+"</small></td>"+
+"<td class=\"time\">"+s.startTime+"–"+s.endTime+"</td><td><strong>"+esc(s.classLabel)+"</strong></td>"+
+"<td>"+esc(s.remark||"—")+"</td><td>107室</td>"+
 "<td class=\"badge "+(s.cover?"cover-text":"self-text")+"\">"+(s.cover?"同事代帶接送":"自己帶")+"</td>"+
 "<td>"+STATUS_LABEL[s.status]+(s.statusReason?"："+esc(s.statusReason):"")+"</td></tr>";
 }).join("");
 return "<h2>"+esc(teacher)+"（"+list.length+" 節）</h2>"+
-"<table><thead><tr><th>日期</th><th>時間</th><th>班別</th><th>地點</th><th>接送安排</th><th>狀態</th></tr></thead>"+
+"<div class=\"hl-line\">請 highlight 呢 "+list.length+" 節："+esc(hl)+"</div>"+
+"<table><thead><tr><th class=\"date\">日期</th><th class=\"time\">時間</th><th>班別</th><th>備註（科目 老師）</th><th>地點</th><th>接送安排</th><th>狀態</th></tr></thead>"+
 "<tbody>"+rows+"</tbody></table>";
 }).join("");
 return "<h1>老師 Highlight 清單</h1>"+
-"<div class=\"sub\">橙色＝撞堂同事代帶接送；綠字＝自己帶。冇老師欄時按班別分組，請 highlight 自己個名嗰組。</div>"+
+"<div class=\"sub\">按 Excel 備註實際老師名分組，節次跟 Excel 順序；每組列明要 highlight 邊幾節。橙色＝撞堂同事代帶接送；綠字＝自己帶。</div>"+
 "<div class=\"legend\"><span class=\"lg-self\">自己帶</span><span class=\"lg-cover\">同事代帶接送</span></div>"+
 sections;
 }
@@ -2415,7 +2428,7 @@ if(typeof module!=="undefined"&&module.exports){
   module.exports={interpretStRows:interpretStRows,interpretStBlockSheets:interpretStBlockSheets,interpretSchoolCalendarSheets:interpretSchoolCalendarSheets,interpretOcrText:interpretOcrText,interpretCommitments:interpretCommitments,
     interpretCalendar:interpretCalendar,findClashes:findClashes,guessDayLabel:guessDayLabel,parseXlsx:parseXlsx,parseDocx:parseDocx,transformDocxTable:transformDocxTable,parseDocxTable:parseDocxTable,previewCsvSt:previewCsvSt,previewCsvRef:previewCsvRef,toCsv:toCsv,settings:settings,PRESET_YEAR:PRESET_YEAR,
     DEFAULT_LESSONS:DEFAULT_LESSONS,DEFAULT_PULLOUT:DEFAULT_PULLOUT,TRIAL:TRIAL,
-    parseCsv:parseCsv,parseDelimitedText:parseDelimitedText};
+    parseCsv:parseCsv,parseDelimitedText:parseDelimitedText,teacherBody:teacherBody,timetableBody:timetableBody,teacherFromRemark:teacherFromRemark,state:state,makeSession:makeSession,processSessions:processSessions,filteredSessions:filteredSessions};
 }
 </script>
 </body>
